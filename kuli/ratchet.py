@@ -30,7 +30,8 @@ EPSILON = 1e-9
 #: Keys this version understands. `classification` decides what a model may
 #: see, so a key that is quietly ignored here is a permission nobody applied.
 CONFIG_KEYS = ("tier", "note", "skip", "allowances", "exceptions",
-               "classification", "tool_output_default")
+               "classification", "tool_output_default", "traceability",
+               "absence", "evidence_sources")
 
 
 class ConfigError(Exception):

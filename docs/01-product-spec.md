@@ -360,6 +360,20 @@ non-zero. No model takes part in the decision.
 | **Capability gate** | A call presents no valid signature for the authority it claims, or the grant has expired |
 | **Evidence gate** | `evidence/` is older than the code it claims to describe |
 
+**Built, 30/11/2026:** traceability, absence, scope, evidence, classification,
+separation of duties, contract, capability, and the two ratchet gates. **Still
+specified only:** the spec gate, the test gate, the current-API gate and the
+standard gate. The last two are the interesting ones to be honest about — the
+current-API gate has to import an installed package to introspect it, and the
+standard gate wants a linter, which is a dependency this project does not take.
+Neither has a half-version worth shipping, so neither has one.
+
+**Four of them abstain until a project opts in**, and that is the design rather
+than a gap. Traceability cannot guess what an identifier looks like; absence
+cannot guess what a project forbids; scope needs a contract that named its
+files; evidence needs an `evidence/` directory to judge. Each says which, and
+exits 2 — a gate that cannot answer a question never reports success for it.
+
 Each gate is reachable two ways: as a command, which is how CI runs it, and as
 an **MCP tool**, which is how an agent product runs it inside its own loop. The
 second surface is read-only and returns verdicts only — it issues nothing,

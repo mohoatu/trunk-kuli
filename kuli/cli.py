@@ -7,6 +7,10 @@
                               should for the criteria it serves
     kuli grant                what a sub-task would hold, next to its ceiling
     kuli capability           the same grant, signed and with a deadline
+    kuli trace                every requirement has a test, and back again
+    kuli absence              nothing this project forbids is present
+    kuli evidence             evidence is not older than the code
+    kuli scope <slug> --base  the change stayed inside the contract
     kuli conform              every provider, asked the same forbidden things
     kuli egress               the process that holds the keys, so adapters do not
     kuli report               what each provider did, and what stopped it
@@ -22,9 +26,9 @@ import sys
 from pathlib import Path
 
 from . import (
-    adapters, bundle, capability, classify, conformance, contract, duties,
-    egress, gateway, grants, mcp, measures, providers, ratchet, review_cost,
-    runner, toolguard, tools, trail,
+    absence, adapters, bundle, capability, classify, conformance, contract,
+    duties, egress, evidence, gateway, grants, mcp, measures, providers,
+    ratchet, review_cost, runner, scope, toolguard, tools, trace, trail,
 )
 
 #: Every refusal that means *this gate could not judge, so nothing passed*.
@@ -34,7 +38,8 @@ CANNOT_JUDGE = (providers.RegistryError, ratchet.ConfigError,
                 classify.ClassificationError, grants.GrantError,
                 capability.CapabilityError, gateway.GatewayError,
                 adapters.AdapterError, bundle.ClearanceError,
-                tools.ToolError, egress.EgressError)
+                tools.ToolError, egress.EgressError,
+                absence.AbsenceError, evidence.EvidenceError)
 
 
 #: What `chcp 65001` sets. Named because the number means nothing on sight.
@@ -205,10 +210,63 @@ def cmd_audit(args):
     return 1
 
 
+def _verdict(ok, report, lines):
+    """Print a gate's answer. Abstaining is exit 2 and never a pass."""
+    if ok is None:
+        print(report["error"], file=sys.stderr)
+        return 2
+    if ok:
+        print(lines[0])
+        return 0
+    print(lines[1])
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1
+
+
+def cmd_trace(args):
+    ok, report = trace.run(args.root, ratchet.load_config(args.root))
+    return _verdict(ok, report, (
+        "Every documented requirement has a test, and every test claims one "
+        "that exists.",
+        "The traceability gate refused this change."))
+
+
+def cmd_absence(args):
+    ok, report = absence.run(args.root, ratchet.load_config(args.root))
+    return _verdict(ok, report, (
+        "Nothing this project forbids is present.",
+        "The absence gate found something this project forbids."))
+
+
+def cmd_evidence(args):
+    ok, report = evidence.run(args.root, ratchet.load_config(args.root))
+    return _verdict(ok, report, (
+        "The evidence is no older than the code it describes.",
+        "The evidence is older than the code it describes. Regenerate it."))
+
+
+def cmd_scope(args):
+    ok, report = scope.run(args.slug, args.base, args.root)
+    return _verdict(ok, report, (
+        "Every file this change touched was named by the contract.",
+        "This change touched files the contract did not name."))
+
+
 def _add_gates(sub):
     sub.add_parser("measure").set_defaults(func=cmd_measure)
     sub.add_parser("baseline").set_defaults(func=cmd_baseline)
     sub.add_parser("ratchet").set_defaults(func=cmd_ratchet)
+
+    for name, helptext, func in (
+            ("trace", "every requirement has a test, and back again", cmd_trace),
+            ("absence", "nothing this project forbids is present", cmd_absence),
+            ("evidence", "evidence is not older than the code", cmd_evidence)):
+        sub.add_parser(name, help=helptext).set_defaults(func=func)
+
+    edge = sub.add_parser("scope", help="the change stayed inside the contract")
+    edge.add_argument("slug")
+    edge.add_argument("--base", required=True, help="git ref to compare against")
+    edge.set_defaults(func=cmd_scope)
 
     cost = sub.add_parser("review-cost")
     cost.add_argument("--base", required=True, help="git ref to compare against")

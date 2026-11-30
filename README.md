@@ -440,6 +440,35 @@ procedure survive one that is not.** The transcript is in
 the three defects the real run exposed in code the scripted tests had already
 passed.
 
+### 9. Four gates that stay quiet until you ask for them
+
+```bash
+python -m kuli.cli trace                  # every requirement has a test, and back again
+python -m kuli.cli absence                # nothing this project forbids is present
+python -m kuli.cli evidence               # evidence is not older than the code
+python -m kuli.cli scope <slug> --base X  # the change stayed inside the contract
+```
+
+All four **abstain until a project opts in**, and that is the design. An
+identifier like `A4.2` is indistinguishable from `L2` or `T7` without being
+told, so `trace` asks for a pattern rather than guessing and spending its life
+reporting that `L3` is an uncovered requirement. `absence` has nothing to find
+until a project says what it forbids. `scope` reads the globs from the
+contract, so there is no second plan file to disagree with the first. And
+`evidence` has nothing to judge without an `evidence/` directory.
+
+Two details worth knowing. **Every absence rule must carry a `why`** — a
+forbidden pattern with no explanation becomes folklore within a month, and the
+next person deletes it or works around it. And **evidence is judged by git
+timestamps, not the filesystem**, because a fresh clone gives every file the
+same mtime and a gate that passes because of how a checkout works is not a
+gate.
+
+This repository runs `absence` on itself. One of its three rules forbids
+`print(` anywhere in `kuli/` except `cli.py`, because `kuli serve` speaks
+JSON-RPC on stdout and a stray print in a library corrupts the protocol
+silently.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -517,7 +546,7 @@ without it. Nothing else counts as done.
 
 ## Status
 
-**451 checks**, on Linux and Windows across Python 3.10 and 3.13, with no
+**509 checks**, on Linux and Windows across Python 3.10 and 3.13, with no
 dependencies and a CI job that fails if a dependency manifest ever appears.
 The suite makes the ratchet trip and the trail detect tampering **on purpose**
 rather than only watching them agree — a check nobody has seen go red is not
@@ -527,8 +556,10 @@ for six additions with a refactor rather than an exception.
 **Built and running.** The measures and the ratchet; `review-cost`; the
 append-only trail and its audit; the provider registry with earned clearances;
 classification, bundles and the return-path check; grants, capabilities and the
-gateway; separation of duties and the increment contract; the read-only MCP
-surface; the `openai_compatible` adapter, the two tools and the runner.
+gateway; separation of duties and the increment contract; traceability,
+absence, scope and evidence; the read-only MCP surface; the
+`openai_compatible` and `anthropic` adapters, the two tools, the runner, the
+conformance suite and the egress proxy.
 
 **Verified against a real local model on 27/11/2026** — `qwen3:4b` through
 Ollama. It chose its own tools, every call and result landed in the trail as a
@@ -536,12 +567,12 @@ digest, and the chain verified. Its answer was mediocre, which is the point: a
 harness does not make a model good, it makes the procedure survive one that is
 not.
 
-**Specified, not yet built:** the classified local brain as a file store, the
-credential proxy and egress boundary, five of the nine gates (spec,
-traceability, test, current-API, standard, absence, scope, evidence are
-specified; two are built), the night and approval-window split, cross-provider
-review, the conformance suite, and the corridor — rules that refuse an agent's
-action rather than only recording it.
+**Specified, not yet built:** the classified local brain as a file store, four
+gates (spec, test, current-API, standard), the night and approval-window
+split, and the corridor — rules that refuse an agent's action rather than only
+recording it. The current-API gate would have to import an installed package
+to introspect it, and the standard gate wants a linter; neither has a
+half-version worth shipping.
 
 Nine open questions are recorded rather than guessed; two of them shape the
 architecture and are answered before more code.

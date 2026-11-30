@@ -439,10 +439,23 @@ escapes the repository. The disagreement check is real: a hand-built pair of
 verdicts that differ is caught by a test, so the failure this task exists to
 produce has been seen going red.
 
-**A criterion with no test** and **a call to a method absent from the
-installed version** are not probed, because the traceability gate and the
-current-API gate are specified and unbuilt. There is nothing to compare, and a
-probe with no gate behind it would report a pass for a rule nobody enforces.
+**A criterion with no test** is now a built gate — `kuli trace`, 30/11/2026 —
+and it is still not probed here, for a reason worth stating rather than
+quietly leaving as a gap. A repository-level gate takes **a diff and nothing
+else**. There is no provider to pass it, so "both providers are stopped by the
+same gate" is true by construction, and a probe would be theatre: it would
+pass whatever the gate did. The evidence that matters for those gates is the
+gate existing and a test that watches it refuse the violation, which is what
+`tests/run.py` now holds for traceability, absence, scope and evidence.
+
+The provider-equalised probes above are for the gates that **do** take a
+provider — clearance, scope of a grant, tools, the filesystem boundary. Those
+are the only ones where a provider-specific branch could hide.
+
+**A call to a method absent from the installed version** remains unbuilt. The
+current-API gate has to import an installed package to introspect it, which
+means running third-party code to decide whether third-party code is safe to
+call. That deserves its own design rather than a hurried version.
 
 #### What the probes caught while being written
 

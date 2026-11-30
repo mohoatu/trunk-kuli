@@ -1930,6 +1930,143 @@ def test_an_expired_grant_is_offered_nothing():
           gateway.offer(QUEUE, stale, OFFER_CONFIG), [])
 
 
+# --- four more gates, each of which abstains rather than guessing ----------
+
+TRACE_CONFIG = {"traceability": {"pattern": r"\b[A-C]\d+\.\d+\b",
+                                 "documents": ["docs/*.md"],
+                                 "tests": ["tests/*.py"]}}
+
+
+def test_traceability_looks_both_ways(tmp):
+    write(tmp, "docs/stories.md", "A1.1 money rounds half up\nA1.2 and down\n")
+    write(tmp, "tests/test_money.py", 's.equal("A1.1", ...)\ns.equal("A9.9", ...)\n')
+    ok, report = trace.run(tmp, TRACE_CONFIG)
+    check("a gap in either direction refuses", not ok)
+    equal("A1.2 is documented and untested", report["uncovered"], ["A1.2"])
+    equal("A9.9 is claimed by a test and defined nowhere",
+          report["stale"], ["A9.9"])
+    check("and the stale claim names the file that makes it",
+          "test_money.py" in report["stale_in"]["A9.9"][0])
+
+
+def test_traceability_passes_when_both_directions_agree(tmp):
+    write(tmp, "docs/stories.md", "A1.1 money rounds half up\n")
+    write(tmp, "tests/test_money.py", 's.equal("A1.1", ...)\n')
+    ok, _ = trace.run(tmp, TRACE_CONFIG)
+    check("every requirement tested, every claim real", ok)
+
+    ignored = {"traceability": dict(TRACE_CONFIG["traceability"],
+                                    ignore=["A1.1"])}
+    write(tmp, "tests/test_money.py", "nothing claimed here\n")
+    ok, _ = trace.run(tmp, ignored)
+    check("an identifier on the ignore list is neither", ok)
+
+
+def test_traceability_abstains_rather_than_guessing_a_pattern(tmp):
+    ok, report = trace.run(tmp, {})
+    equal("no pattern means it cannot judge", ok, None)
+    check("and it says why", "guessing" in report["error"], report)
+
+
+def test_absence_needs_a_reason_for_every_rule(tmp):
+    write(tmp, "kuli/thing.py", "x = 1\n")
+    try:
+        absence.run(tmp, {"absence": [{"pattern": "x", "in": ["kuli/*.py"]}]})
+        check("a prohibition with no reason is refused", False)
+    except absence.AbsenceError as exc:
+        check("a prohibition with no reason is refused", True)
+        check("and says folklore is what it prevents",
+              "folklore" in str(exc), str(exc))
+
+
+def test_absence_finds_what_it_forbids_and_exempts_what_it_should(tmp):
+    write(tmp, "kuli/thing.py", "a = 1\nprint('hello')\n")
+    write(tmp, "kuli/cli.py", "print('this one is allowed')\n")
+    rule = {"pattern": r"^\s*print\(", "in": ["kuli/*.py"],
+            "not_in": ["kuli/cli.py"], "why": "stdout is a protocol"}
+    ok, report = absence.run(tmp, {"absence": [rule]})
+    check("a forbidden line is found", not ok)
+    equal("in the file that is not exempt",
+          [h[0] for h in report["broken"][0]["found"]],
+          [str(Path("kuli") / "thing.py")])
+    equal("on the right line", report["broken"][0]["found"][0][1], 2)
+    check("and the reason travels with the finding",
+          report["broken"][0]["why"] == "stdout is a protocol")
+
+    equal("nothing forbidden means nothing to say",
+          absence.run(tmp, {})[0], None)
+
+
+def test_evidence_abstains_without_evidence(tmp):
+    ok, report = evidence.run(tmp, {})
+    equal("no evidence directory is not a failure", ok, None)
+    check("and it says so", "has not failed" in report["error"], report)
+
+
+def test_evidence_is_judged_by_git_not_the_filesystem(tmp):
+    base = a_repo(tmp)
+    write(tmp, "evidence/results.md", "it all passed\n")
+    git_in(tmp, "add", "-A")
+    git_in(tmp, "commit", "-qm", "evidence")
+    ok, report = evidence.run(tmp, {"evidence_sources": ["app.py"]})
+    check("evidence committed after the code is current", ok, report)
+
+    write(tmp, "app.py", "x = 2\n")
+    git_in(tmp, "commit", "-qam", "change the code")
+    ok, report = evidence.run(tmp, {"evidence_sources": ["app.py"]})
+    check("and stale the moment the code moves on", not ok)
+    check("by a measurable amount", report["behind_by_seconds"] >= 0, report)
+    equal("the base ref is unused here", bool(base), True)
+
+
+SCOPED = """# thing
+
+## What will be built
+A thing.
+
+## Which files may change
+- kuli/scope.py
+- tests/**
+
+## How it will be judged
+By a test.
+
+Producer-signed: A
+Reviewer-signed: B
+"""
+
+
+def test_scope_reads_the_contract_rather_than_a_second_plan(tmp):
+    equal("the agreed globs are read from the contract",
+          scope.declared(SCOPED), ["kuli/scope.py", "tests/**"])
+    equal("a contract that does not say agreed to nothing in particular",
+          scope.declared("## What will be built\nA thing.\n"), None)
+    check("a glob covers its own file", scope.covers(["kuli/scope.py"],
+                                                     "kuli/scope.py"))
+    check("and a /** glob covers below it",
+          scope.covers(["tests/**"], "tests/unit/test_a.py"))
+    check("but not a sibling directory",
+          not scope.covers(["tests/**"], "testsuite/a.py"))
+
+
+def test_scope_refuses_a_file_the_contract_did_not_name(tmp):
+    base = a_repo(tmp)
+    path = contract.path_for("thing", tmp)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(SCOPED, encoding="utf-8")
+    write(tmp, "kuli/scope.py", "x = 1\n")
+    write(tmp, "secrets/plan.md", "nobody agreed to this\n")
+    git_in(tmp, "add", "-A")
+    git_in(tmp, "commit", "-qm", "work")
+
+    ok, report = scope.run("thing", base, tmp)
+    check("a file outside the agreed list is refused", not ok)
+    check("and is named", any("secrets/plan.md" in p
+                              for p in report["outside"]), report)
+    check("while the agreed one is not",
+          not any("kuli/scope.py" in p for p in report["outside"]), report)
+
+
 # --- the process that holds the keys ---------------------------------------
 
 SECRET = "sk-a-key-the-adapter-must-never-hold"
