@@ -5,14 +5,59 @@
   "classification": {
     "comment": "This repository is public in full, so its own paths are L0. Listed one by one on purpose: a blanket '**' rule would switch off the cautious default, and a directory added later must still arrive as L2 until somebody decides otherwise.",
     "rules": [
-      {"match": "kuli/**", "level": "L0"},
-      {"match": "tests/**", "level": "L0"},
-      {"match": "docs/**", "level": "L0"},
-      {"match": ".github/**", "level": "L0"},
-      {"match": "*.md", "level": "L0"},
-      {"match": "*.json", "level": "L0"}
+      {
+        "match": "kuli/**",
+        "level": "L0"
+      },
+      {
+        "match": "tests/**",
+        "level": "L0"
+      },
+      {
+        "match": "docs/**",
+        "level": "L0"
+      },
+      {
+        "match": ".github/**",
+        "level": "L0"
+      },
+      {
+        "match": "*.md",
+        "level": "L0"
+      },
+      {
+        "match": "*.json",
+        "level": "L0"
+      }
     ]
   },
   "allowances": {},
-  "exceptions": {}
+  "exceptions": {},
+  "absence": [
+    {
+      "pattern": "\\beval\\(|\\bexec\\(",
+      "in": [
+        "kuli/*.py"
+      ],
+      "why": "Code assembled from a string cannot be reviewed, and a gate that can be talked into running one is not a gate."
+    },
+    {
+      "pattern": "^\\s*except\\s*:",
+      "in": [
+        "kuli/*.py",
+        "tests/*.py"
+      ],
+      "why": "A bare except swallows the refusal this project exists to produce. Name the exception, or let it travel."
+    },
+    {
+      "pattern": "^\\s*print\\(",
+      "in": [
+        "kuli/*.py"
+      ],
+      "not_in": [
+        "kuli/cli.py"
+      ],
+      "why": "kuli serve speaks JSON-RPC on stdout. A stray print inside a library corrupts the protocol silently, and the caller sees a parse error rather than the line that caused it. Printing belongs in cli.py."
+    }
+  ]
 }
