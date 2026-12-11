@@ -6,6 +6,12 @@ harness that keeps the way it works the same when the model underneath changes.
 Decisions recorded here were made by the owner on **24/11/2026**. Where
 something is still open it is marked `[OPEN]`, not guessed.
 
+> **Amended 11/12/2026 by [`09-architecture-v2.md`](09-architecture-v2.md).**
+> The audience is now a small team adopting kuli as an open-source tool, not
+> one owner. Where v2 changes a section below, that section says so at its
+> top; where they disagree, v2 wins. The customer journey it is designed for
+> is [`10-customer-journey.md`](10-customer-journey.md).
+
 ---
 
 ## 1. The problem
@@ -122,6 +128,12 @@ the data — it **switches to the local model or stops**.
 
 ## 5. Permissions
 
+> **v2:** "the owner" below becomes the maintainers named in `MAINTAINERS`,
+> one signing key per maintainer, and an approval must come from a pull
+> request review or a signature, never from a commit trailer alone. See
+> [`09`](09-architecture-v2.md) §6. The brain becomes two classified
+> sources — a personal vault and a team vault — see §5.1 there.
+
 ### 5.1 Hierarchical now, function-scoped later
 
 v1 is **hierarchical**: a principal gets a clearance level, and may read
@@ -210,6 +222,12 @@ and always needs the owner.
 
 ## 6. Running continuously, with the owner asleep
 
+> **v2:** the fixed 10:00 and 16:00 approval windows are one person's
+> calendar and are **replaced for teams by the pull-request queue**. Night
+> runs still touch L0 and L1 only and stop at anything needing a person;
+> they leave a pull request behind. The forward-pressure rule in §6.3 still
+> holds. See [`09`](09-architecture-v2.md) §6.4.
+
 The owner's two requirements pull against each other: sensitive work needs a
 password and a one-time code, which needs the owner present; running
 continuously means working while he is not. The resolution is to **split the
@@ -286,6 +304,10 @@ for this minute?*
 ---
 
 ## 7. Two models arguing, and who settles it
+
+> **v2:** cross-provider debate is **deferred**. Separation of duties and the
+> increment contract below are kept, rebuilt for named maintainers. See
+> [`09`](09-architecture-v2.md) §9.
 
 Both forms of cross-checking are used, because they catch different things.
 
@@ -611,6 +633,13 @@ through it than without it. Nothing else counts as done.
 
 ## 11. Scope
 
+> **v2:** the spec, test, current-API and standard gates are **deferred**
+> until a real workload shows a defect one of them would have caught; the
+> approval windows and cross-provider debate are replaced or deferred; the
+> credential proxy reads from a pluggable secret source; the core moves to
+> Rust under a "no runtime dependency the user has to install" rule. See
+> [`09`](09-architecture-v2.md) §4.2, §5.2, §8 and §9.
+
 ### In scope for v1
 
 - The classified file layout and a library to read and write it
@@ -685,10 +714,14 @@ proves nothing when it says yes.
 | OPEN-2 | How long before a queued approval request expires? | §6.2 |
 | OPEN-3 | Does v2 add a CVE / end-of-life dependency gate? | §8.1 |
 | OPEN-4 | Which local model, and is it strong enough for L2 work? | §4, §12 |
-| OPEN-5 | Do the gates run during a task or only at the end? During corrects faster; at the end is simpler and harder to game. | architecture |
+| ~~OPEN-5~~ | ~~Do the gates run during a task or only at the end?~~ **Answered 11/12/2026: both.** The same gates *advise* during the task (hooks, MCP) and *bind* at merge (CI); only the binding verdict counts. See [`09`](09-architecture-v2.md) §4.1. | — |
 | OPEN-6 | After N failed attempts at a gate: stop, ask, or escalate to a stronger model? Escalation is attractive and hides that the cheap model never worked. | architecture |
 | OPEN-7 | Which erosion and verbosity measures exactly — SlopCodeBench's own definitions, or simpler proxies that are cheaper to compute per change? | §8.3 |
 | OPEN-8 | What is the review budget, in diff lines per acceptance criterion? | §8.4 |
 | OPEN-9 | Does the ratchet apply per change, or to a rolling window? Per change is strict and may block legitimate large work; a window is kinder and easier to game. | §8.3 |
 
-OPEN-5 and OPEN-6 shape the architecture and are answered before any code.
+OPEN-5 and OPEN-6 shape the architecture and were meant to be answered before
+any code. **They were not**, and code was written anyway; OPEN-5 was answered
+on 11/12/2026, and OPEN-6 is still open with a proposed default recorded in
+[`09`](09-architecture-v2.md) §11. That section also holds OPEN-10 to
+OPEN-14, raised by v2.

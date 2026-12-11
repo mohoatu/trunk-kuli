@@ -1,7 +1,26 @@
 # trunk-kuli
 
-A personal AI assistant that does not belong to any one model provider, and a
-harness that keeps the way it works the same when the model underneath changes.
+**Your team's rules, written once, enforced the same way on Claude Code,
+Codex or a local model.**
+
+A harness for teams whose developers use AI agents. The rules live in files
+any model can read; every rule that matters is also a gate — a program that
+reads the repository and exits non-zero — so it holds whichever model did the
+work. Confidential material stays in your own vaults, secrets stay in your
+secret store, and no model is shown more than it is cleared for.
+
+```bash
+python -m kuli.cli measure --root ../your-project    # one minute, writes nothing
+```
+
+> **Direction, 11/12/2026.** kuli began as one person's assistant and is
+> being reshaped into an open-source tool for small teams and agencies —
+> named maintainers instead of one owner, gates that *advise* during the task
+> and *bind* at merge, a switchable agent loop, and a Rust core. That is the
+> plan, not the current state: see
+> [`docs/09-architecture-v2.md`](docs/09-architecture-v2.md) for the
+> architecture, [`docs/10-customer-journey.md`](docs/10-customer-journey.md)
+> for the team it is built for, and [Status](#status) for what exists today.
 
 *Kuli* — a worker who carries the load. The name is deliberate: the model is
 not the point. The model is whichever one is cheapest and good enough this
@@ -73,6 +92,39 @@ else already does. See [Using it](#using-it).
   is the point, but not quality by decree.
 
 The promise is that **the floor is the same everywhere**. Not the ceiling.
+
+## Who it is for
+
+A small team or agency — a few developers, each with the agent they prefer,
+working on client code — and the lead who has to answer for all of it.
+
+| | Today, without kuli | With kuli |
+|---|---|---|
+| Instructions | one hand-written file per agent product, already disagreeing | one process pack; each agent's file generated from it *(generator planned)* |
+| Quality | depends on the agent and the day | the same gates on every change; the codebase may not get worse |
+| Review | a thousand-line agent diff, skimmed | a budget of lines per acceptance criterion, enforced |
+| Confidential data | "please don't paste client files" | a hosted model is refused L2 material before anything is sent |
+| Rule changes | whoever edits the config | a second maintainer, recorded *(forge-backed approval planned)* |
+| A client asks for proof | memory | a tamper-evident trail of what each agent did |
+
+The full journey, stage by stage with what is built and what is not, is in
+[`docs/10-customer-journey.md`](docs/10-customer-journey.md).
+
+## How it fits together
+
+Four layers, each rule enforced in exactly one of them:
+
+1. **Process pack** — the rules as files in the repository: constitution,
+   specs with identifiers, `kuli.json`, baselines, contracts, maintainers.
+2. **Gate engine** — one CLI, the authority. The same gates *advise* during
+   the task through hooks and MCP, and *bind* in CI. Only the binding verdict
+   counts.
+3. **Boundary** — who may see what: the repository, a personal vault and a
+   team vault, each classified; secrets read only by the egress process.
+4. **Loop adapters** — Claude Code, Codex, or kuli's own minimal loop for
+   local, cheap or unattended work. The swappable part, kept thin.
+
+Details and decisions: [`docs/09-architecture-v2.md`](docs/09-architecture-v2.md).
 
 ## Two halves
 
@@ -528,6 +580,8 @@ disappearing when the model changes.
 | [`docs/06-three-agent-review.md`](docs/06-three-agent-review.md) | Separation of duties and the increment contract: two gates on the procedure rather than the work |
 | [`docs/07-orchestrator.md`](docs/07-orchestrator.md) | Google's Agent Mesh read against this project: which layer a corridor for agents belongs in, and three options |
 | [`docs/08-neighbours.md`](docs/08-neighbours.md) | Two Vietnamese products working the adjacent halves of the problem, and the four things worth taking from them |
+| [`docs/09-architecture-v2.md`](docs/09-architecture-v2.md) | v2: from one owner to a team — four layers, advise and bind, maintainers, vaults, secret sources, the kuli loop, the Rust port |
+| [`docs/10-customer-journey.md`](docs/10-customer-journey.md) | A small team from first look to client audit, stage by stage, with what is built and what is not |
 | [`docs/boundary.svg`](docs/boundary.svg) · [`docs/gates.svg`](docs/gates.svg) | The two diagrams above, as files |
 | [`scripts/verify-local-model.ps1`](scripts/verify-local-model.ps1) | Installs a local model and runs the boundary and the loop against it, writing a transcript |
 
@@ -574,8 +628,19 @@ recording it. The current-API gate would have to import an installed package
 to introspect it, and the standard gate wants a linter; neither has a
 half-version worth shipping.
 
-Nine open questions are recorded rather than guessed; two of them shape the
-architecture and are answered before more code.
+**Planned in v2, not built** ([`docs/09`](docs/09-architecture-v2.md) §10,
+in order): a real workload through kuli first; `MAINTAINERS` with approvals
+the author cannot forge — today `duties` trusts a commit trailer, which is
+enough for one honest owner and not for a team; `kuli init` and
+`kuli onboard`; vaults outside the repository as classified sources and a
+pluggable secret source; write and test tools for the kuli loop; the Rust
+port; a licence.
+
+Open questions are recorded rather than guessed. OPEN-5 — whether gates run
+during the task or at the end — was meant to be answered before any code and
+was not; it is answered now (both: advise, then bind). OPEN-6 and the
+questions v2 raised (OPEN-10 to OPEN-14) are listed in
+[`docs/09`](docs/09-architecture-v2.md) §11.
 
 ### Honest limits of what is built
 
