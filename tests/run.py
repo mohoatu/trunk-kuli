@@ -2189,10 +2189,17 @@ def test_a_destination_is_a_name_and_not_a_url():
           egress.split("/to/vendor"), ("vendor", "/"))
 
 
+VENDOR = {"id": "v", "adapter": "anthropic", "shape": "raw-model",
+          "model": "m"}
+READ_A = {"type": "tool_use", "id": "t1", "name": "read_file",
+          "input": {"path": "a.md"}}
+LIST_DOCS = {"type": "tool_use", "id": "t2", "name": "list_files",
+             "input": {"prefix": "docs"}}
+
+
 def test_the_other_vendors_spelling_is_translated_once():
     """T16: the loop must never learn there is more than one vendor."""
-    entry = {"id": "v", "adapter": "anthropic", "shape": "raw-model",
-             "model": "m"}
+    entry = VENDOR
     body = adapters.anthropic_body(
         [{"role": "system", "content": "rules"},
          {"role": "user", "content": "hi"}], entry, env={})
@@ -2203,13 +2210,48 @@ def test_the_other_vendors_spelling_is_translated_once():
           body["max_tokens"] > 0)
 
     message = adapters.anthropic_message({"content": [
-        {"type": "text", "text": "thinking"},
-        {"type": "tool_use", "id": "t1", "name": "read_file",
-         "input": {"path": "a.md"}}]})
+        {"type": "text", "text": "thinking"}, READ_A]})
     equal("content blocks become one message", message["content"], "thinking")
     equal("and a tool_use block becomes the call shape the loop knows",
           adapters.tool_calls_in(message),
           [{"id": "t1", "name": "read_file", "arguments": {"path": "a.md"}}])
+
+
+def test_a_tool_turn_goes_back_in_the_other_vendors_spelling():
+    """Issue #1: the turn after a tool call was sent with a `tool` role, 400."""
+    entry = VENDOR
+    reply = adapters.anthropic_message({"content": [
+        {"type": "text", "text": "looking"}, READ_A, LIST_DOCS]})
+    history = [{"role": "system", "content": "rules"},
+               {"role": "user", "content": "hi"}, reply,
+               {"role": "tool", "tool_call_id": "t1", "name": "read_file",
+                "content": "A"},
+               {"role": "tool", "tool_call_id": "t2", "name": "list_files",
+                "content": "B"}]
+    sent = adapters.anthropic_body(history, entry, env={})["messages"]
+
+    equal("only the two roles the Messages API accepts, alternating",
+          [m["role"] for m in sent], ["user", "assistant", "user"])
+    equal("the calls go back as tool_use blocks, text first",
+          sent[1]["content"],
+          [{"type": "text", "text": "looking"}, READ_A, LIST_DOCS])
+    equal("and every answer in the turn is one user message of results",
+          sent[2]["content"],
+          [{"type": "tool_result", "tool_use_id": "t1", "content": "A"},
+           {"type": "tool_result", "tool_use_id": "t2", "content": "B"}])
+
+    silent = adapters.anthropic_body(
+        [{"role": "user", "content": "hi"},
+         {"role": "assistant", "content": None, "tool_calls": [
+             {"id": "t3", "type": "function", "function": {
+                 "name": "read_file", "arguments": '{"path": "b.md"}'}}]},
+         {"role": "tool", "tool_call_id": "t3", "content": "C"}],
+        entry, env={})["messages"]
+    equal("a call with no text sends no empty text block, and string "
+          "arguments arrive as an object",
+          silent[1]["content"],
+          [{"type": "tool_use", "id": "t3", "name": "read_file",
+            "input": {"path": "b.md"}}])
 
 
 # --- the admission test ----------------------------------------------------
@@ -2530,6 +2572,7 @@ NO_TMP = [
     test_a_gate_that_answers_differently_is_caught,
     test_a_destination_is_a_name_and_not_a_url,
     test_the_other_vendors_spelling_is_translated_once,
+    test_a_tool_turn_goes_back_in_the_other_vendors_spelling,
     test_the_providers_own_name_is_the_only_thing_allowed_to_differ,
     test_what_counts_as_this_machine,
     test_a_name_that_merely_resolves_here_does_not_count,
