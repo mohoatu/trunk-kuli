@@ -233,12 +233,64 @@ def anthropic_body(messages, entry, tools=None, env=None):
     system = [m["content"] for m in messages if m.get("role") == "system"]
     body = {"model": model_name(entry, env),
             "max_tokens": MAX_TOKENS,
-            "messages": [m for m in messages if m.get("role") != "system"]}
+            "messages": _anthropic_messages(
+                m for m in messages if m.get("role") != "system")}
     if system:
         body["system"] = "\n\n".join(system)
     if tools:
         body["tools"] = [_anthropic_tool(t) for t in tools]
     return body
+
+
+def _anthropic_messages(messages):
+    """The loop's history, in the only two roles the Messages API accepts.
+
+    The runner speaks one shape: an assistant message carrying `tool_calls`,
+    then one `tool` message per answer. Anthropic has no `tool` role and
+    answers a 400 to one, so the calls become `tool_use` blocks and each run
+    of answers becomes a single `user` message of `tool_result` blocks. The
+    translation lives here, beside the other half of it in
+    `anthropic_message`, so the runner never learns there is a second vendor.
+    """
+    out = []
+    for message in messages:
+        if message.get("role") == "tool":
+            _add_tool_result(out, message)
+        else:
+            out.append(_anthropic_turn(message))
+    return out
+
+
+def _anthropic_turn(message):
+    calls = tool_calls_in(message) if message.get("role") == "assistant" else []
+    if not calls:
+        return {"role": message.get("role"), "content": _said(message)}
+    text = _said(message)
+    blocks = [{"type": "text", "text": text}] if text else []
+    blocks += [{"type": "tool_use", "id": call["id"], "name": call["name"],
+                "input": call["arguments"]} for call in calls]
+    return {"role": "assistant", "content": blocks}
+
+
+def _add_tool_result(out, message):
+    """Append one answer, joining it to the answers already in this turn."""
+    block = {"type": "tool_result", "tool_use_id": message.get("tool_call_id"),
+             "content": _said(message)}
+    if out and out[-1].get("role") == "user" and _holds_results(out[-1]):
+        out[-1]["content"].append(block)
+    else:
+        out.append({"role": "user", "content": [block]})
+
+
+def _said(message):
+    """A message's text, or the empty string the Messages API wants for none."""
+    return message.get("content") or ""
+
+
+def _holds_results(message):
+    blocks = message.get("content")
+    return isinstance(blocks, list) and bool(blocks) \
+        and blocks[0].get("type") == "tool_result"
 
 
 def _anthropic_tool(tool):
